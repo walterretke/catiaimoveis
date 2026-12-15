@@ -68,6 +68,7 @@ export const SLUGS_RESERVADOS = new Set([
   "sitemap.xml",
   "robots.txt",
   "uploads",
+  "enviar-fotos",
   "imoveis",
   "_next",
 ]);

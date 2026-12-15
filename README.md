@@ -39,17 +39,30 @@ Permite gerenciar os imóveis conversando com o Claude, inclusive pelo celular:
 "baixa o Mirage para 370 mil", "marca o Baependi como vendido", "melhora o texto
 do bairro do geminado".
 
-Ferramentas: `listar_imoveis`, `ver_imovel`, `atualizar_imovel`, `alterar_status`
-e `desfazer_ultima_alteracao`. Usam o mesmo armazenamento e a mesma validação do
-painel, e cada alteração entra no histórico do Desfazer.
+Acesso total, com as mesmas regras do painel (cada alteração entra no histórico do Desfazer):
 
-De propósito, ficam **só no painel**: cadastrar imóvel novo, enviar, remover ou
-reordenar fotos, excluir imóvel e trocar o link (slug), que é o destino dos anúncios.
+- `listar_imoveis`, `ver_imovel`: consulta.
+- `criar_imovel`: cadastra imóvel novo, **oculto** por padrão para conferir antes de publicar.
+- `atualizar_imovel`, `alterar_status`, `mover_imovel`, `trocar_link`, `excluir_imovel`.
+- `link_para_enviar_fotos`, `ver_fotos`, `organizar_fotos`: fotos, capa, ordem e legendas.
+- `desfazer_ultima_alteracao`.
+
+**Fotos:** o Claude não consegue repassar ao site as fotos anexadas no chat. Por isso
+`link_para_enviar_fotos` gera um link `/enviar-fotos/<token>` (válido por 3 dias,
+assinado com o `MCP_TOKEN`), onde a pessoa escolhe as fotos no celular. Elas são
+reduzidas no navegador e ficam num lote no Blob (`lotes/<lote>/`). `ver_fotos` devolve
+uma prévia de 640 px de cada uma (pela otimização de imagens do próprio site) para o
+Claude escolher capa, ordem e legendas, e `criar_imovel`/`organizar_fotos` só aceitam
+fotos guardadas pelo site. Em `next start` local, fotos enviadas depois do build não
+são servidas (use `next dev` ou o Blob).
+
+**Endereço:** use o domínio com `www` (`https://www.catiaimoveis.com.br/...`). Sem `www`
+há um redirecionamento 308, e o Claude não reconhece o servidor.
 
 **Configurar:**
 1. Na Vercel, crie a variável `MCP_TOKEN` (`openssl rand -hex 32`) e faça o deploy.
 2. No Claude: Configurações > Conectores > Adicionar conector personalizado, com a URL
-   `https://<dominio>/api/mcp/<MCP_TOKEN>`.
+   `https://www.<dominio>/api/mcp/<MCP_TOKEN>`.
 
 A URL funciona como senha: quem tiver a URL consegue alterar os imóveis. Para
 revogar, troque o `MCP_TOKEN`. Sem token válido, a rota responde 404.

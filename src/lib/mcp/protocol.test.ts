@@ -23,8 +23,8 @@ const TOOLS: Tool[] = [
   },
 ];
 
-const call = (method: string, params?: Record<string, unknown>, id: number | undefined = 1) =>
-  handleMcp({ jsonrpc: "2.0", ...(id !== undefined && { id }), method, params }, TOOLS, INFO) as Promise<Res>;
+const call = (method: string, params?: Record<string, unknown>, id: number | null = 1) =>
+  handleMcp({ jsonrpc: "2.0", ...(id !== null && { id }), method, params }, TOOLS, INFO) as Promise<Res>;
 
 test("initialize devolve a versão pedida quando suportada", async () => {
   const r = await call("initialize", { protocolVersion: "2025-06-18" });
@@ -40,7 +40,7 @@ test("initialize com versão desconhecida devolve a mais recente", async () => {
 });
 
 test("notificação não tem resposta", async () => {
-  assert.equal(await call("notifications/initialized", undefined, undefined), undefined);
+  assert.equal(await call("notifications/initialized", undefined, null), undefined);
 });
 
 test("tools/list não expõe a função run", async () => {
