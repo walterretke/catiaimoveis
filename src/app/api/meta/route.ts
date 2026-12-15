@@ -1,13 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { fbcDoClique, origemPermitida } from "@/lib/meta-event";
+import { fbcDoClique, limparCustomData, origemPermitida, visitanteValido } from "@/lib/meta-event";
 
 // API de Conversões do Meta (lado servidor). Recebe o mesmo event_id do Pixel
 // para o Meta deduplicar. A decisão de QUANDO disparar fica em `src/lib/lead.ts`.
 // "Lead" = tem entrada. "SemEntrada" = evento personalizado (não conta como Lead).
+// "ViewContent" = abriu a página de um imóvel. "Contact" = tocou no botão de WhatsApp.
 
 const GRAPH_VERSION = process.env.META_GRAPH_VERSION || "v24.0";
-const EVENTOS = new Set(["Lead", "SemEntrada"]);
-const ENTRADAS = new Set(["completa", "parcial", "sem-entrada"]);
+const EVENTOS = new Set(["Lead", "SemEntrada", "ViewContent", "Contact"]);
 
 function str(value: unknown, max: number): string | undefined {
   return typeof value === "string" && value.length > 0 && value.length <= max ? value : undefined;
@@ -48,9 +48,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const custom = (body.custom_data ?? {}) as Record<string, unknown>;
-  const entrada = str(custom.entrada, 20);
-  const contentName = str(custom.content_name, 120);
+  const customData = limparCustomData(body.custom_data);
+  // Mesmo valor que o Pixel recebe no `init`. Já tem formato de hash SHA-256
+  // (64 hex aleatórios), então nem o Pixel nem a CAPI alteram: os dois casam.
+  const visitante = visitanteValido(request.cookies.get("cm_vid")?.value);
 
   const clientIp =
     request.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
@@ -70,12 +71,15 @@ export async function POST(request: NextRequest) {
       // Cookies do Pixel (mesma origem, chegam junto no fetch): melhoram a
       // correspondência do evento com quem clicou no anúncio.
       fbp: request.cookies.get("_fbp")?.value,
-      fbc: fbcDoClique(request.cookies.get("_fbc")?.value, eventUrl, Date.now()),
+      fbc: fbcDoClique(
+        request.cookies.get("_fbc")?.value,
+        eventUrl,
+        Date.now(),
+        request.cookies.get("cm_fbc")?.value,
+      ),
+      ...(visitante && { external_id: [visitante] }),
     },
-    custom_data: {
-      ...(contentName && { content_name: contentName }),
-      ...(entrada && ENTRADAS.has(entrada) && { entrada }),
-    },
+    custom_data: customData,
   };
 
   const payload = {
