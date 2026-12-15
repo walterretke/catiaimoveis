@@ -4,8 +4,12 @@
 // como conector personalizado: initialize, ping, tools/list e tools/call.
 // Cada POST é independente (sem sessão), e a resposta é sempre JSON.
 
+export type Conteudo =
+  | { type: "text"; text: string }
+  | { type: "image"; data: string; mimeType: string };
+
 export interface ToolResult {
-  content: { type: "text"; text: string }[];
+  content: Conteudo[];
   isError?: boolean;
 }
 

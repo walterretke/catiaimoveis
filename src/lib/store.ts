@@ -147,3 +147,38 @@ export async function salvarFoto(slug: string, file: Blob, ext: string): Promise
   await writeFile(destino, Buffer.from(await file.arrayBuffer()));
   return `/uploads/${nome}`;
 }
+
+// ---------- fotos enviadas pelo link do conector (lotes) ----------
+
+const LOTE_PREFIX = "lotes/";
+
+/** Salva uma foto de um lote (ver src/lib/fotos-token.ts). O nome guarda a ordem de envio. */
+export async function salvarFotoLote(lote: string, file: Blob, ext: string): Promise<string> {
+  const nome = `${lote}/${Date.now().toString().padStart(14, "0")}-${randomUUID().slice(0, 6)}.${ext}`;
+  if (temBlob()) {
+    const blob = await put(`${LOTE_PREFIX}${nome}`, file, {
+      access: "public",
+      contentType: file.type,
+      addRandomSuffix: true,
+    });
+    return blob.url;
+  }
+  const destino = path.join(process.cwd(), "public", "uploads", "lotes", nome);
+  await mkdir(path.dirname(destino), { recursive: true });
+  await writeFile(destino, Buffer.from(await file.arrayBuffer()));
+  return `/uploads/lotes/${nome}`;
+}
+
+/** URLs das fotos de um lote, na ordem em que foram enviadas. */
+export async function listarFotosLote(lote: string): Promise<string[]> {
+  if (temBlob()) {
+    const res = await list({ prefix: `${LOTE_PREFIX}${lote}/`, limit: 1000 });
+    return res.blobs.sort((a, b) => a.pathname.localeCompare(b.pathname)).map((b) => b.url);
+  }
+  try {
+    const dir = path.join(process.cwd(), "public", "uploads", "lotes", lote);
+    return (await readdir(dir)).sort().map((f) => `/uploads/lotes/${lote}/${f}`);
+  } catch {
+    return [];
+  }
+}
