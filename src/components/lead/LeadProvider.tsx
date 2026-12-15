@@ -9,17 +9,13 @@ import {
   buildWhatsAppUrl,
   entradaOpcoes,
   trackAbriuEnquete,
+  trackContact,
   trackEntrada,
   type EntradaOpcao,
 } from "@/lib/lead";
 import { WhatsAppIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
-
-declare global {
-  interface Window {
-    fbq?: (...args: unknown[]) => void;
-  }
-}
+import { depsDoNavegador, newEventId } from "./meta-client";
 
 // Tempo para o Pixel/CAPI saírem antes de trocar de página. O fetch usa
 // keepalive, então mesmo se o navegador sair antes ele é concluído.
@@ -31,21 +27,6 @@ export function useLead() {
   const ctx = useContext(LeadContext);
   if (!ctx) throw new Error("useLead precisa estar dentro de <LeadProvider>");
   return ctx;
-}
-
-/** Acessar o localStorage pode lançar erro em navegação privada ou com cookies bloqueados. */
-function storageSeguro(): Storage | undefined {
-  try {
-    return window.localStorage;
-  } catch {
-    return undefined;
-  }
-}
-
-function newEventId(): string {
-  return typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 interface LeadProviderProps {
@@ -80,7 +61,17 @@ export function LeadProvider({ assunto, contentName, entradaMinima, children }: 
     setSelected(null);
     setIsOpen(true);
     trackAbriuEnquete(contentName, window.fbq);
-  }, [contentName]);
+    trackContact(
+      {
+        eventId: newEventId(),
+        contentName,
+        url: window.location.href,
+        userAgent: navigator.userAgent,
+        registroId: assunto ? `${contentName}|${assunto}` : contentName,
+      },
+      depsDoNavegador(),
+    );
+  }, [contentName, assunto]);
 
   const choose = (opcao: EntradaOpcao) => {
     if (selected) return;
@@ -96,18 +87,7 @@ export function LeadProvider({ assunto, contentName, entradaMinima, children }: 
         // A página genérica usa o mesmo contentName para imóveis diferentes.
         registroId: assunto ? `${contentName}|${assunto}` : contentName,
       },
-      {
-        fbq: window.fbq,
-        storage: storageSeguro(),
-        sendServerEvent: (payload) => {
-          fetch("/api/meta", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-            keepalive: true,
-          }).catch(() => {});
-        },
-      },
+      depsDoNavegador(),
     );
 
     const url = buildWhatsAppUrl(CORRETORA.whatsapp, buildLeadMessage(opcao, assunto));

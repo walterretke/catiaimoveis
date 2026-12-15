@@ -47,7 +47,22 @@ Para um imóvel de R$ 385.000:
 | Tenho entre R$ 39 mil e R$ 77 mil | `Lead` (`entrada: parcial`) |
 | Tenho menos de R$ 39 mil ou não tenho | `SemEntrada` (evento personalizado, **não** é Lead) |
 
-Quem abre a pergunta também gera `AbriuEnquete` (só Pixel), para ver o funil.
+Quem abre a pergunta também gera `Contact` (evento padrão, Pixel + API de Conversões)
+e `AbriuEnquete` (só Pixel), para ver o funil.
+
+Outros eventos (Pixel + API de Conversões, mesmo `event_id` para deduplicar):
+
+| Evento | Quando | Para que serve |
+|---|---|---|
+| `ViewContent` | Abriu a página de um imóvel (`content_ids` = slug, `value` = preço, `BRL`). Não repete se recarregar em 30 min | Públicos de remarketing ("viu este imóvel e não chamou") |
+| `Contact` | Tocou em um botão de WhatsApp (1 vez por imóvel a cada 30 dias) | Otimizar campanhas novas, com mais volume que o `Lead` |
+
+Correspondência dos eventos (sem formulário, o Meta só tem IP e navegador):
+- `cm_vid`: id anônimo do visitante (64 hex aleatórios, cookie de 1 ano), enviado como
+  `external_id` no `init` do Pixel e na API de Conversões, com o mesmo valor.
+- `cm_fbc`: na primeira página com `fbclid`, o site guarda o clique no formato do Meta
+  (90 dias). A API de Conversões usa o `_fbc` do Pixel e, se ele não existir (Pixel
+  bloqueado), o `cm_fbc`, então o clique não se perde quando a pessoa navega.
 
 A mesma pessoa só gera o mesmo evento, para o mesmo imóvel, uma vez a cada 30 dias
 (registrado no navegador). Ela continua indo para o WhatsApp normalmente.
@@ -66,9 +81,11 @@ A rota `/api/meta` só aceita eventos cuja origem e URL sejam do próprio site. 
 |---|---|
 | `src/lib/lead.ts` | Faixas, regra de qualificação e mensagem do WhatsApp (testes em `lead.test.ts`) |
 | `src/components/lead/LeadProvider.tsx` | Pergunta e redirecionamento para o WhatsApp |
-| `src/app/api/meta/route.ts` | API de Conversões (aceita só `Lead` e `SemEntrada`) |
+| `src/app/api/meta/route.ts` | API de Conversões (aceita `Lead`, `SemEntrada`, `ViewContent` e `Contact`) |
+| `src/components/lead/TrackViewContent.tsx` | `ViewContent` na página do imóvel |
+| `src/components/lead/meta-client.ts` | Envio para a CAPI e espera do Pixel no navegador |
 | `src/lib/meta-event.ts` | Validação da origem e montagem do `fbc` (testes em `meta-event.test.ts`) |
-| `src/app/(site)/layout.tsx` | Pixel (`PageView`). Fica fora do `/admin` |
+| `src/app/(site)/layout.tsx` | Pixel (`PageView`), cookies `cm_vid` e `cm_fbc`. Fica fora do `/admin` |
 
 Para testar sem sujar os dados, defina `META_TEST_EVENT_CODE` com o código da aba
 *Testar eventos* do Events Manager.

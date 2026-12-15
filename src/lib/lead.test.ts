@@ -6,8 +6,11 @@ import {
   entradaOpcoes,
   formatMil,
   JANELA_REPETICAO_MS,
+  JANELA_VIEWCONTENT_MS,
   trackAbriuEnquete,
+  trackContact,
   trackEntrada,
+  trackViewContent,
   type LeadEventPayload,
 } from "./lead.ts";
 
@@ -163,4 +166,54 @@ test("mensagem do WhatsApp inclui imóvel e resposta da entrada", () => {
     buildWhatsAppUrl("5547999999999", "a b&c"),
     "https://api.whatsapp.com/send?phone=5547999999999&text=a%20b%26c",
   );
+});
+
+test("ViewContent vai no Pixel e na CAPI com o mesmo event_id, slug e preço", () => {
+  const { fbqCalls, serverCalls, deps, ctx } = setup();
+  assert.equal(trackViewContent({ slug: "loteamento-mirage", preco: 385_000 }, ctx, deps), true);
+
+  const dados = {
+    content_name: "loteamento-mirage",
+    content_ids: ["loteamento-mirage"],
+    content_type: "home_listing",
+    value: 385_000,
+    currency: "BRL",
+  };
+  assert.deepEqual(fbqCalls, [["track", "ViewContent", dados, { eventID: "evt-123" }]]);
+  assert.equal(serverCalls.length, 1);
+  assert.equal(serverCalls[0].event_name, "ViewContent");
+  assert.equal(serverCalls[0].event_id, "evt-123");
+  assert.deepEqual(serverCalls[0].custom_data, dados);
+});
+
+test("ViewContent: recarregar logo em seguida não repete; voltar depois conta", () => {
+  const { serverCalls, deps, ctx } = setup();
+  const d = { ...deps, storage: memoria() };
+  const im = { slug: "loteamento-mirage", preco: 385_000 };
+
+  trackViewContent(im, { ...ctx, agora: 1000 }, d);
+  trackViewContent(im, { ...ctx, agora: 1000 + 60_000 }, d);
+  trackViewContent(im, { ...ctx, agora: 1000 + JANELA_VIEWCONTENT_MS }, d);
+
+  assert.equal(serverCalls.length, 2);
+});
+
+test("Contact ao abrir a pergunta: Pixel + CAPI, uma vez por imóvel na janela", () => {
+  const { fbqCalls, serverCalls, deps, ctx } = setup();
+  const d = { ...deps, storage: memoria() };
+
+  assert.equal(trackContact({ ...ctx, agora: 1000 }, d), true);
+  assert.equal(trackContact({ ...ctx, agora: 2000 }, d), false);
+  assert.equal(trackContact({ ...ctx, contentName: "outro", agora: 3000 }, d), true);
+
+  assert.deepEqual(fbqCalls[0], ["track", "Contact", { content_name: "loteamento-mirage" }, { eventID: "evt-123" }]);
+  assert.deepEqual(serverCalls.map((c) => c.event_name), ["Contact", "Contact"]);
+});
+
+test("Contact e ViewContent nunca disparam Lead", () => {
+  const { fbqCalls, serverCalls, deps, ctx } = setup();
+  trackContact(ctx, deps);
+  trackViewContent({ slug: "x", preco: 1 }, ctx, deps);
+  assert.ok(!fbqCalls.some((c) => c[1] === "Lead"));
+  assert.ok(!serverCalls.some((c) => c.event_name === "Lead"));
 });

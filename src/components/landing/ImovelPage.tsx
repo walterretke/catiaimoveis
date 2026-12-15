@@ -5,6 +5,7 @@ import { assuntoWhatsApp, entradaMinimaDe, formatPreco, type Imovel } from "@/co
 import { LeadProvider } from "@/components/lead/LeadProvider";
 import { LeadButton } from "@/components/lead/LeadButton";
 import { StickyLeadBar } from "@/components/lead/StickyLeadBar";
+import { TrackViewContent } from "@/components/lead/TrackViewContent";
 import { AiCompare } from "./AiCompare";
 import { BrokerPill } from "./BrokerPill";
 import { Gallery } from "./Gallery";
@@ -31,6 +32,7 @@ export function ImovelPage({ imovel, listados }: Props) {
       entradaMinima={entradaMinimaDe(imovel)}
       assunto={vendido ? `imóvel parecido com o ${imovel.nome}` : assuntoWhatsApp(imovel)}
     >
+      <TrackViewContent slug={imovel.slug} preco={imovel.preco} />
       <main>
         {/* HERO */}
         <section className="relative flex min-h-[92svh] flex-col bg-ink md:min-h-[85vh]">

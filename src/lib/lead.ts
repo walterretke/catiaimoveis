@@ -101,14 +101,24 @@ export function buildLeadMessage(entrada: EntradaOpcao, assunto?: string): strin
   return `${abertura} Sobre a entrada: ${entrada.resposta}. Gostaria de mais informações.`;
 }
 
-export type ServerEventName = "Lead" | "SemEntrada";
+export type ServerEventName = "Lead" | "SemEntrada" | "ViewContent" | "Contact";
+
+export interface ServerCustomData {
+  content_name: string;
+  entrada?: EntradaId;
+  /** ViewContent: slug do imóvel (casa com o catálogo, se um dia existir). */
+  content_ids?: string[];
+  content_type?: "home_listing";
+  value?: number;
+  currency?: "BRL";
+}
 
 export interface LeadEventPayload {
   event_name: ServerEventName;
   event_id: string;
   event_url: string;
   client_user_agent: string;
-  custom_data: { content_name: string; entrada: EntradaId };
+  custom_data: ServerCustomData;
 }
 
 export interface RegistroStorage {
@@ -188,6 +198,73 @@ export function trackEntrada(
   });
   registrar(chave, agora, deps.storage);
   return opcao.qualificado;
+}
+
+/** Abriu o imóvel de novo dentro deste período (ex.: recarregou) = não repete o ViewContent. */
+export const JANELA_VIEWCONTENT_MS = 30 * 60 * 1000;
+
+/**
+ * Evento padrão do Meta enviado pelo Pixel e pela CAPI com o mesmo event_id
+ * (o Meta deduplica), no máximo uma vez por `janelaMs` para a mesma chave.
+ * Retorna se o evento foi enviado.
+ */
+function trackPadrao(
+  eventName: "ViewContent" | "Contact",
+  customData: ServerCustomData,
+  ctx: TrackingContext,
+  deps: TrackingDeps,
+  janelaMs: number,
+): boolean {
+  const agora = ctx.agora ?? Date.now();
+  const chave = `cm_evento:${eventName}:${ctx.registroId ?? ctx.contentName}`;
+  try {
+    const anterior = Number(deps.storage?.getItem(chave));
+    if (anterior > 0 && agora - anterior < janelaMs) return false;
+  } catch {
+    // armazenamento bloqueado: envia mesmo assim
+  }
+  deps.fbq?.("track", eventName, customData, { eventID: ctx.eventId });
+  deps.sendServerEvent({
+    event_name: eventName,
+    event_id: ctx.eventId,
+    event_url: ctx.url,
+    client_user_agent: ctx.userAgent,
+    custom_data: customData,
+  });
+  registrar(chave, agora, deps.storage);
+  return true;
+}
+
+/**
+ * ViewContent: a pessoa abriu a página de um imóvel. Base dos públicos de
+ * remarketing ("viu este imóvel e não chamou") e sinal para o Meta.
+ */
+export function trackViewContent(
+  imovel: { slug: string; preco: number },
+  ctx: TrackingContext,
+  deps: TrackingDeps,
+): boolean {
+  return trackPadrao(
+    "ViewContent",
+    {
+      content_name: ctx.contentName,
+      content_ids: [imovel.slug],
+      content_type: "home_listing",
+      ...(imovel.preco > 0 && { value: imovel.preco, currency: "BRL" as const }),
+    },
+    ctx,
+    deps,
+    JANELA_VIEWCONTENT_MS,
+  );
+}
+
+/**
+ * Contact: tocou num botão de WhatsApp (abriu a pergunta da entrada). Evento
+ * padrão com mais volume que o Lead, útil para otimizar campanhas novas.
+ * Conta uma vez por imóvel na janela de 30 dias, como o Lead.
+ */
+export function trackContact(ctx: TrackingContext, deps: TrackingDeps): boolean {
+  return trackPadrao("Contact", { content_name: ctx.contentName }, ctx, deps, JANELA_REPETICAO_MS);
 }
 
 /** Evento de funil (só Pixel): abriu a pergunta da entrada. */
